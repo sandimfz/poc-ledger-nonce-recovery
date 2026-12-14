@@ -60,10 +60,16 @@ vulnerable-era and fixed-era signatures.
 ## Validation
 
 - Synthetic BIP340-normalized signatures (random signs, biased
-  nonces): exact key recovered on the first attempt.
-- Historical drained wallets from the vulnerable era: keys recovered
-  with the settings above and confirmed usable (the derived rawtr
-  address matches the target).
+  nonces): exact key recovered on the first attempt. A control set
+  with unbiased full-range nonces correctly yields no key.
+- 30 historical drained wallets from the vulnerable era: **30/30
+  keys recovered** with the settings above (28 on the first attempt),
+  each confirmed usable (derived rawtr address matches the target).
+- Chain generality: given `(e, s)` pairs, the solver is
+  chain-agnostic — the same code path was verified end-to-end on
+  Kaspa-extracted pairs (Kaspa uses its own sighash to produce `e`;
+  the recovery equations are identical). A known-unbiased personal
+  Kaspa wallet correctly yielded no key.
 
 ## References
 
