@@ -1,4 +1,4 @@
-# ledger-vuln
+# poc-ledger-nonce-recovery
 
 Recovering a Taproot private key from the Ledger Bitcoin app's
 truncated-nonce signature bias (pre-2.6.0, `CX_RND_TRNG`) — given
