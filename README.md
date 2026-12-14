@@ -40,9 +40,9 @@ Requires Python 3.10+ and [fpylll](https://github.com/fpllll/fpylll)
 
 ```bash
 pip install fpylll cysignals
-python ledger_vuln.py pairs.txt [--address bc1p...]
-python ledger_vuln.py pairs.txt --bits 5        # other leak sizes
-python ledger_vuln.py pairs.txt --msb           # top bits zero instead
+python main.py pairs.txt [--address bc1p...]
+python main.py pairs.txt --bits 5        # other leak sizes
+python main.py pairs.txt --msb           # top bits zero instead
 ```
 
 `pairs.txt` holds one `(e, s)` pair per line as hex (`0x` optional),
@@ -55,7 +55,7 @@ vulnerable-era and fixed-era signatures.
 
 | File | Purpose |
 |---|---|
-| `ledger_vuln.py` | Signed lattice solver, pair loader, CLI, secp256k1/address helpers |
+| `main.py` | Signed lattice solver, pair loader, CLI, secp256k1/address helpers |
 
 ## Validation
 

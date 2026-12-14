@@ -28,7 +28,7 @@ Public API
 
 Command line
 ------------
-    python ledger_vuln.py pairs.txt [--address bc1p...] [--bits 6]
+    python main.py pairs.txt [--address bc1p...] [--bits 6]
 
 ``pairs.txt`` holds one ``(e, s)`` pair per line as hex (``0x``
 prefix optional), comma separated.  Obtaining the pairs is out of
