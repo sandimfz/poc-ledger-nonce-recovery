@@ -95,7 +95,10 @@ python reuse.py pairs.txt --address bc1p...
   this lattice construction (fails a mixed-era fallback case);
   the default stays BKZ-30.
 - `test_synthetic.py`: biased-100 attempt 1, era-mixed recovery via
-  disjoint blocks, reuse same-sign/flipped recovery, and unbiased /
+  disjoint blocks, heterogeneous per-sample bounds (40@6bit +
+  40@5bit and 35@6bit + 35@5bit recovered in one lattice with
+  per-sample bound normalization; poisoned control rejected),
+  reuse same-sign/flipped recovery, and unbiased /
   biased no-reuse controls — all without network or chain access.
 
 ## References

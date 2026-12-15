@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from main import CURVE_N, G, point_mul, rawtr_address, recover_with_windows
+from main import (CURVE_N, G, point_mul, rawtr_address,
+                  recover_private_key_mixed, recover_with_windows)
 from reuse import find_reuse_key
 
 Pair = Tuple[int, int]
@@ -45,6 +46,46 @@ def _effective_key(d: int) -> int:
     """Key whose pubkey is the even-Y lift (BIP340 convention)."""
     point = point_mul(d, G)
     return d if point[1] % 2 == 0 else CURVE_N - d
+
+
+def _biased_pairs_bits(d: int, count: int, bits: int,
+                       rng: random.Random) -> List[Tuple[int, int, int]]:
+    """``count`` biased signatures leaking ``bits`` low bits each."""
+    out: List[Tuple[int, int, int]] = []
+    for _ in range(count):
+        k = (1 << bits) * rng.randrange(1, 1 << (256 - bits))
+        e_val, s_val = _sign(d, k, rng)
+        out.append((e_val, s_val, bits))
+    return out
+
+
+def test_mixed(n6: int, n5: int, seed: int) -> bool:
+    """Heterogeneous bounds: n6 samples @6 bits + n5 samples @5 bits."""
+    rng = random.Random(seed + 1)
+    d_eff = _effective_key(random.Random(seed).randrange(1, CURVE_N))
+    items = (_biased_pairs_bits(d_eff, n6, 6, rng)
+             + _biased_pairs_bits(d_eff, n5, 5, rng))
+    random.Random(99).shuffle(items)
+    found = recover_private_key_mixed(items)
+    ok = found is not None and found[0] == d_eff
+    print(f"mixed {n6}@6+{n5}@5: {'OK' if ok else 'FAIL'} "
+          f"(found={found is not None})")
+    return ok
+
+
+def test_mixed_poison() -> bool:
+    """Clean samples inside a mixed set must be rejected (None)."""
+    rng = random.Random(4402)
+    d_eff = _effective_key(random.Random(4401).randrange(1, CURVE_N))
+    items = (_biased_pairs_bits(d_eff, 40, 6, rng)
+             + _biased_pairs_bits(d_eff, 35, 5, rng))
+    for _ in range(5):  # clean samples masquerading as 5-bit
+        e_val, s_val = _sign(d_eff, rng.randrange(1, CURVE_N), rng)
+        items.append((e_val, s_val, 5))
+    random.Random(99).shuffle(items)
+    ok = recover_private_key_mixed(items) is None
+    print(f"mixed poison control: {'OK' if ok else 'FAIL'}")
+    return ok
 
 
 def test_biased100() -> bool:
@@ -114,6 +155,9 @@ def main() -> int:
     results = [
         test_biased100(),
         test_era120(),
+        test_mixed(40, 40, 4101),
+        test_mixed(35, 35, 4201),
+        test_mixed_poison(),
         _reuse_case(1101, 1102, flip=False),
         _reuse_case(1201, 1202, flip=True),
         _control_case(biased=True),
