@@ -1,27 +1,46 @@
 # poc-ledger-nonce-recovery
 
 Recovering a Taproot private key from the Ledger Bitcoin app's
-truncated-nonce signature bias (pre-2.6.0, `CX_RND_TRNG`) — given
-the `(e, s)` signature pairs of one address.
+truncated-nonce signature bias (`cx_bn_rng()`, Bitcoin app ≤ 2.5.1 /
+≤ 2.2.9 on Nano S) — given the `(e, s)` signature pairs of one address.
 
 > **Status: private research preview.** This repository is kept
-> private until disclosure completes. It is published for portfolio
+> private until disclosure completes. It is published for research
 > and educational purposes after the vendor announcement.
 
 ## The vulnerability
 
-Ledger's BIP340 Schnorr signing used a truncated entropy source.
-The effective nonce always had its **low 6 bits set to zero** — every
-nonce was a multiple of 64. Each signature therefore leaks 6 bits of
-its nonce:
+Ledger's OS random-number helper `cx_bn_rng()` was broken: it filled
+only the top 40 bytes of a 64-byte word and left the lower 192 bits
+zero. The Bitcoin app reduced that value modulo `n-1` and added 1, so
+the raw nonce always satisfied
 
 ```
-s = k + e*d (mod n),   k = 64*u,   0 < u < 2^250
+k = 64*u + 1        (low 6 bits `000001`),   0 <= u < (n-1)/64
+```
+
+The hardware TRNG and the device seed were not affected — only the
+way the OS assembled the nonce word was wrong. BIP340 signing then
+normalizes `R = k*G` to even `y` by replacing `k` with `n - k` when
+needed. Since `n ≡ 1 (mod 64)`, the effective nonce is either
+`64*u + 1` or `64*((n-1)/64 - u)` — its low 6 bits are fixed to
+`000001` or `000000`. Each signature still leaks 6 bits:
+
+```
+s = k' + e*d (mod n),   k' = ±(64*u + 1) (mod n)
 ```
 
 With ~50 signatures from one address, the Hidden Number Problem
 becomes solvable: a Kannan-embedding lattice plus BKZ reduction
 recovers the private key `d` in seconds.
+
+Affected: Bitcoin app ≤ 2.5.1 (≤ 2.2.9 on Nano S); the same helper
+was used by other Ledger apps (Kaspa, Qtum, Acre, Babylon Vault, Core,
+Hashi, Solar). Ethereum's signing path was not affected. The Bitcoin
+app 2.6.0 (2026-11-12) switched to synthetic nonces and the OS fix
+(2026-12-11, Nano S 2.2.10) filled the full word; users who never
+updated the app remained exposed until the OS update. PR #574
+(2026-10-19) was hardening, not the security fix.
 
 ## The BIP340 parity subtlety
 
@@ -88,7 +107,7 @@ python reuse.py pairs.txt --address bc1p...
   the recovery equations are identical). A known-unbiased personal
   Kaspa wallet correctly yielded no key.
 - Cross-validation against a 10-billion-signature study
-  (arXiv:2612.18307, NDSS 2027): the 6-bit zero-suffix /
+  (arXiv:2612.18307, NDSS 2027): the 6-bit biased-nonce /
   signed-centered construction, ~52-signature recoverability, and
   the disjoint stepping-window schedule match their Taproot
   findings (678 BIP340 keys). BKZ-20 was measured insufficient for
@@ -106,8 +125,9 @@ python reuse.py pairs.txt --address bc1p...
 - BIP340 (Schnorr signatures), BIP341 (Taproot/TapSighash)
 - Large-scale biased-nonce measurement: arXiv:2612.18307
   (Umezulike et al., NDSS 2027)
-- Ledger Bitcoin app fix: PR #574 (merged 2026-10-19), app 2.6.0
-  (released 2026-11-12) replacing `CX_RND_TRNG`
+- Ledger: `cx_bn_rng()` truncated-nonce issue — Bitcoin app 2.6.0
+  (2026-11-12, synthetic nonces) and OS fix / Nano S 2.2.10
+  (2026-12-11). PR #574 (2026-10-19) was hardening, not the fix.
 
 ## Disclaimer
 

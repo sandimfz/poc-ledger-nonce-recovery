@@ -2,19 +2,24 @@
 
 Background
 ----------
-Ledger Bitcoin application < 2.6.0 generated BIP340 Schnorr nonces
-with a truncated entropy source (``CX_RND_TRNG``): the low 6 bits of
-the effective nonce were zero, i.e. every nonce was a multiple of 64.
-That leaks 6 bits per signature.  Once ~50 signatures of one address
-are known, a Hidden Number Problem lattice (Kannan embedding + BKZ)
-recovers the private key.
+Ledger Bitcoin application <= 2.5.1 (<= 2.2.9 on Nano S) generated
+BIP340 Schnorr nonces through the OS helper ``cx_bn_rng()``, which
+assembled only the top 40 random bytes of a 64-byte word and left the
+lower 192 bits zero.  Reducing modulo ``n-1`` and adding 1 made the
+raw nonce always ``k = 64*u + 1`` (low 6 bits ``000001``).  That leaks
+6 bits per signature.  Once ~50 signatures of one address are known, a
+Hidden Number Problem lattice (Kannan embedding + BKZ) recovers the
+private key.  The hardware TRNG itself was not affected.
 
 One subtlety matters: BIP340 signing normalizes the nonce point
-``R = k*G`` to even ``y`` by negating ``k`` when needed.  What the
-lattice sees is therefore ``k' = +/-k`` with an unknown sign per
-signature.  A one-sided lattice (``0 < k < B``) always fails on real
-signatures; the solver here uses a *centered* (two-sided) bound
-``|k'| < B`` and verifies candidates against both representatives.
+``R = k*G`` to even ``y`` by negating ``k`` when needed.  Since
+``n ≡ 1 (mod 64)``, the effective nonce is either ``64*u + 1`` or
+``64*((n-1)/64 - u)`` -- the low six bits are fixed to ``000001`` or
+``000000``.  What the lattice sees is therefore ``k' = +/-k`` with an
+unknown sign per signature.  A one-sided lattice (``0 < k < B``)
+always fails on real signatures; the solver here uses a *centered*
+(two-sided) bound ``|k'| < B`` and verifies candidates against both
+representatives.
 
 Public API
 ----------
@@ -235,12 +240,15 @@ def recover_private_key_mixed(
 ) -> Optional[Tuple[int, int]]:
     """One signed-lattice attempt with per-sample leaked-bit counts.
 
-    Each item is ``(e, s, bits)``: that sample's nonce low ``bits``
-    bits are zero before BIP340 parity normalization.  Samples are
-    transformed individually (multiply by ``2^-bits``) and scaled by
-    ``2^bits_i`` per sample, so every centered error coordinate is
-    bounded by the common marker ``2^256`` (per-sample bound
-    normalization, cf. arXiv:2612.18307-style heterogeneous HNP).
+    Each item is ``(e, s, bits)``: that sample's effective nonce has
+    its low ``bits`` bits fixed.  Ledger's raw nonces were
+    ``64*u + 1``; BIP340 parity normalization yields either that value
+    or ``n - (64*u + 1)``, so the low bits are ``000001`` or ``000000``
+    and the centered transform covers both.  Samples are transformed
+    individually (multiply by ``2^-bits``) and scaled by ``2^bits_i``
+    per sample, so every centered error coordinate is bounded by the
+    common marker ``2^256`` (per-sample bound normalization, cf.
+    arXiv:2612.18307-style heterogeneous HNP).
     Returns ``(private_key, first_nonce_centered)`` or ``None``.
     """
     items = list(pairs_bits)
@@ -304,8 +312,11 @@ def recover_private_key(pairs: Sequence[Pair], bits: int = 6,
     """Run one signed-lattice attempt over ``pairs`` (each is ``(e, s)``).
 
     Returns ``(private_key, first_nonce)`` on success, else ``None``.
-    ``lsb=True`` assumes the low ``bits`` bits of every nonce are zero
-    (Ledger ``CX_RND_TRNG`` truncation); ``lsb=False`` assumes the top
+    ``lsb=True`` models a low ``bits``-bit nonce bias.  In the Ledger
+    case (``bits=6``) raw nonces were ``64*u + 1``; after BIP340 parity
+    normalization the effective nonce is either that value or
+    ``n - (64*u + 1)``.  Scaling by ``2^-bits`` makes both cases small,
+    so the centered bound covers them.  ``lsb=False`` assumes the top
     ``bits`` bits are zero.  Bounds are centered because BIP340 parity
     normalization flips the sign of roughly half the nonces.
     """

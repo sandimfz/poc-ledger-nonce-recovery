@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthetic regression tests for the portfolio solver (main.py/reuse.py).
+"""Synthetic regression tests for the solver (main.py/reuse.py).
 
 Cases:
 - biased100: 100 biased sigs via recover_with_windows (attempt 1).
@@ -164,7 +164,7 @@ def main() -> int:
         _control_case(biased=False),
     ]
     passed = all(results)
-    print("PORTFOLIO TEST:", "PASS" if passed else "FAIL",
+    print("SYNTHETIC TEST:", "PASS" if passed else "FAIL",
           f"({sum(results)}/{len(results)})")
     return 0 if passed else 1
 
