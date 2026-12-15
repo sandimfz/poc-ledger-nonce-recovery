@@ -281,11 +281,15 @@ def recover_with_windows(pairs: Sequence[Pair], bits: int = 6,
                          attempts: int = 12, seed: int = 113,
                          bkz_block: int = 30,
                          bkz_loops: int = 8) -> Optional[Tuple[int, int, int]]:
-    """Try sliding windows over ``pairs`` until a key verifies.
+    """Try windows over ``pairs`` until a key verifies.
 
     Real wallets mix vulnerable-era and fixed-era signatures in one
     file, so contiguous windows (shuffled per attempt) isolate
-    era-pure subsets.  Returns ``(key, first_nonce, attempt)`` or None.
+    era-pure subsets.  Window starts are the disjoint stepping
+    blocks ``[0, m), [m, 2m), ...`` first (every era-aligned block is
+    guaranteed an attempt, cf. arXiv:2612.18307 §III-E), filled up
+    to ``attempts`` by evenly spread sliding starts.  Returns
+    ``(key, first_nonce, attempt)`` or None.
     """
     pairs = list(pairs)
     if len(pairs) < min_samples_for(bits):
@@ -295,7 +299,13 @@ def recover_with_windows(pairs: Sequence[Pair], bits: int = 6,
         starts = [0]
     else:
         span = len(pairs) - width
-        starts = [round(i * span / (attempts - 1)) for i in range(attempts)]
+        disjoint = list(range(0, span + 1, width))
+        spread = [round(i * span / (attempts - 1)) for i in range(attempts)]
+        starts = []
+        for cand in disjoint + spread:
+            if cand not in starts:
+                starts.append(cand)
+        starts = starts[:attempts]
     rng = random.Random(seed)
     for attempt, start in enumerate(starts, start=1):
         subset = pairs[start:start + width]
